@@ -1,0 +1,1 @@
+{"kind":"theme","id":"forest","name":"Forest","primary":"#20603C","settings":[{"id":"primary","label":"Heading color","choices":["#20603C","#27566D","#643D66"]},{"id":"font","label":"Article typeface","choices":["Serif","Sans"]},{"id":"ink","label":"Body text","choices":["#233B30","#222225"]}]}

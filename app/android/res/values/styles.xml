@@ -1,0 +1,7 @@
+<resources>
+    <style name="OpenJWL" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+        <item name="android:statusBarColor">#604187</item>
+        <item name="android:colorAccent">#604187</item>
+    </style>
+</resources>

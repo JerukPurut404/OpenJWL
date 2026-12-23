@@ -1,0 +1,34 @@
+[package]
+name = "openjwl-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version = "1.90"
+
+[dependencies]
+libmpv2 = { version = "7.0.1", default-features = false }
+x11rb = {version = "0.13", features = ["shape"]}
+raw-window-handle = "0.6"
+rusqlite = { version = "0.32", features = ["bundled"] }
+openjwl-jwpub = { path = "../../crates/openjwl-jwpub" }
+iced = { version = "0.13.1", default-features = false, features = ["advanced","smol","tiny-skia","image-without-codecs","svg","fira-sans"] }
+image = { version = "=0.25.8", default-features = false, features = ["png","jpeg","webp","gif"] }
+rfd = "0.15"
+directories = "6"
+serde_json = "1"
+chrono = "0.4"
+sha2 = "0.10"
+tempfile = "3"
+ureq = { version = "2.12", features = ["json","proxy-from-env","native-certs"] }
+serde = {version="1",features=["derive"]}
+md-5 = "0.10"
+smol = "1.3"
+quick-xml = "0.37"
+zip = { version = "2.6", default-features = false, features = ["deflate"] }
+flate2="1"
+rhai = { version = "1.23", default-features = false, features = ["std", "sync", "no_module"] }
+
+[dev-dependencies]
+iced_runtime = "0.13"
+iced_graphics = "0.13"
+tiny-skia = "0.11"

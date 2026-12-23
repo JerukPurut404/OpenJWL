@@ -1,0 +1,1 @@
+{"kind":"plugin","id":"study-progress","name":"Study progress","hook":"article","script":"@file","settings":[{"id":"format","label":"Display","choices":["Count","Percentage"]}]}

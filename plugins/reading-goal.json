@@ -1,0 +1,1 @@
+{"kind":"plugin","id":"reading-goal","name":"Reading goal","hook":"home","script":"@file","buttons":["Add chapter","Reset"],"settings":[{"id":"goal","label":"Chapter goal","choices":["5","10","20"]}]}

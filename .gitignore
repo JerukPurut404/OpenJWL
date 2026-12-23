@@ -1,0 +1,49 @@
+# Rust and local distribution output
+/target/
+/OpenJWL-native/
+**/*.rs.bk
+
+# Android packages, generated files and local signing material
+*.apk
+*.apk.idsig
+*.aab
+*.apks
+*.keystore
+*.jks
+/app/android/build/
+/app/android/.gradle/
+/app/android/local.properties
+/app/android/key.properties
+__pycache__/
+
+# Private local references, traffic captures and credentials
+/apijw.org.txt
+*.har
+*.pcap
+*.pcapng
+*.jwt
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+/.aws/
+/.codex/
+/.agents/
+
+# Publication files, private study data and local test profiles
+*.jwpub
+*.jwlibrary
+*.jwlplaylist
+/study.json
+/library.json
+/.openjwl/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.log
+
+# Editor and OS files
+.DS_Store
+*~

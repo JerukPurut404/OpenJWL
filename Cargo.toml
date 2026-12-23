@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+default-members = ["app/openjwl-desktop"]
+members = ["app/openjwl-desktop", "crates/openjwl-jwpub", "app/openjwl-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+license = "GPL-3.0-only"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = true
+opt-level = 1
