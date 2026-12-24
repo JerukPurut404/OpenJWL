@@ -20,6 +20,8 @@ pub struct State {
 }
 pub enum Command {
     Place(Option<Bounds>),
+    #[cfg(target_os="linux")]
+    Project(Option<crate::presentation::Target>),
     Pause(bool),
     Mini(bool),
     Seek(f32),

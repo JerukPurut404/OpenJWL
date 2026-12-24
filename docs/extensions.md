@@ -50,6 +50,6 @@ Chapter captions accept up to 200 bytes. Use `{book}`, `{chapter}`, `{verse-coun
 {"kind":"theme","id":"pine","name":"Pine","primary":"#20603C"}
 ```
 
-Choose a dark six-digit RGB color for good contrast with white. Theme accents apply to the chapter heading and Iced primary controls. The sidebar, white background and verse text retain their styles.
+Choose a dark six-digit RGB color for good contrast with white. Theme accents apply to the top toolbar, chapter heading and Iced primary controls. The sidebar, white background and verse text retain their styles.
 
 Copy [Forest](../themes/forest.json) to customize the settings. The supported theme option IDs are `primary` for accents, `ink` for article text and `font` for Serif or Sans. Colors use #RRGGBB.

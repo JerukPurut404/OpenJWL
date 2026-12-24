@@ -167,6 +167,9 @@ impl App {
         let area = iced::widget::mouse_area(line).on_right_press(Msg::Highlight(m));
         area.into()
     }
+    pub(super) fn study_width(&self) -> f32 {
+        (self.window_width * 0.34).clamp(300., 470.)
+    }
     pub(super) fn pane(&self) -> El<'_> {
         let h = &self.hub;
         let draft = h.draft.is_some();
@@ -489,7 +492,7 @@ impl App {
         .width(if self.window_width < 820. {
             Fill
         } else {
-            iced::Length::Fixed((self.window_width * 0.34).clamp(300., 470.))
+            iced::Length::Fixed(self.study_width())
         })
         .height(Fill)
         .into()

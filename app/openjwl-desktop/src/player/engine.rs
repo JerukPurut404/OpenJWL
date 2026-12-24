@@ -20,6 +20,8 @@ include!("types.rs");
 struct Surface {
     connection: RustConnection,
     id: u32,
+    #[cfg(target_os = "linux")]
+    parent: u32,
     bounds: Option<Bounds>,
 }
 impl Surface {
@@ -56,9 +58,23 @@ impl Surface {
         }
         Ok(Self {
             connection,
+            #[cfg(target_os = "linux")]
+            parent,
             id,
             bounds: None,
         })
+    }
+    #[cfg(target_os = "linux")]
+    fn project(&mut self, target: Option<crate::presentation::Target>) -> Result<()> {
+        self.place(None)?;
+        let parent = target.map_or(self.parent, |t| t.0);
+        self.connection
+            .reparent_window(self.id, parent, 0, 0)?
+            .check()?;
+        if let Some((_, w, h)) = target {
+            self.place(Some(Bounds(0, 0, w, h)))?;
+        }
+        Ok(())
     }
     fn place(&mut self, bounds: Option<Bounds>) -> Result<()> {
         if self.bounds == bounds {
@@ -189,6 +205,12 @@ fn run(source: Source, rx: mpsc::Receiver<Command>, latest: &Mutex<State>) -> Re
             Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => {}
             Ok(cmd) => match cmd {
+                #[cfg(target_os = "linux")]
+                Command::Project(target) => {
+                    if let Some(s) = &mut surface {
+                        s.project(target)?;
+                    }
+                }
                 Command::Place(bounds) => {
                     if let Some(s) = &mut surface {
                         s.place(bounds)?

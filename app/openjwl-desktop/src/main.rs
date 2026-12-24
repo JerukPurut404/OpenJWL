@@ -10,6 +10,8 @@ mod exchange;
 mod formatted;
 mod meetings;
 mod player;
+#[cfg(target_os = "linux")]
+mod presentation;
 mod reading;
 mod reference;
 use reading::StudyList;
@@ -81,6 +83,8 @@ enum Screen {
     Read,
 }
 struct App {
+    #[cfg(target_os = "linux")]
+    presentation: presentation::Presentation,
     answers: std::collections::HashMap<String, iced::widget::text_editor::Content>,
     preview: Option<Arc<exchange::Preview>>,
     extensions: extensions::Extensions,
@@ -107,6 +111,9 @@ struct App {
 }
 #[derive(Clone)]
 enum Msg {
+    #[cfg(target_os = "linux")]
+    Present(presentation::Event),
+    Choice(String, Option<String>),
     Answer(String, iced::widget::text_editor::Action),
     Exchange(exchange::Action),
     Week(meetings::Action),
@@ -239,6 +246,13 @@ fn main() -> iced::Result {
         })
         .subscription(|app| {
             iced::Subscription::batch([
+                #[cfg(target_os = "linux")]
+                if app.hub.store.second_screen {
+                    iced::time::every(std::time::Duration::from_secs(1))
+                        .map(|_| Msg::Present(presentation::Event::Refresh))
+                } else {
+                    iced::Subscription::none()
+                },
                 if app.player.is_some() {
                     iced::time::every(std::time::Duration::from_millis(150))
                         .map(|_| Msg::Video(player::Control::Tick))
@@ -323,6 +337,8 @@ impl App {
     fn new(prefs: Prefs) -> Self {
         let hub = Hub::new();
         Self {
+            #[cfg(target_os = "linux")]
+            presentation: Default::default(),
             answers: Default::default(),
             preview: None,
             extensions: extensions::Extensions::load(
@@ -438,6 +454,8 @@ impl App {
             return Task::none();
         }
         match msg {
+            #[cfg(target_os = "linux")]
+            Msg::Present(event) => return self.present(event),
             Msg::Escape if self.dashboard.dialog.is_some() => {
                 return self.dashboard_event(dashboard::Event::Close);
             }
@@ -450,8 +468,7 @@ impl App {
                 return reset();
             }
             Msg::Escape if self.hub.photo.is_some() => {
-                self.hub.photo = None;
-                return Task::none();
+                return self.update(Msg::Photo(None));
             }
             Msg::Escape if !self.hub.trail.is_empty() && self.hub.draft.is_none() => {
                 return self.update(Msg::BackReference)
@@ -574,6 +591,8 @@ impl App {
             self.more = false
         }
         match msg {
+            #[cfg(target_os = "linux")]
+            Msg::Present(_) => unreachable!(),
             Msg::Exchange(a) => return self.exchange(a),
             Msg::Shelf(a) => return self.shelf_action(a),
             Msg::Week(_) | Msg::Video(_) => {}
@@ -640,6 +659,8 @@ impl App {
                         s.offline = !s.offline;
                         OFFLINE.store(s.offline, std::sync::atomic::Ordering::Relaxed)
                     }
+                    #[cfg(target_os = "linux")]
+                    5 => s.second_screen = !s.second_screen,
                     1 => s.start_paused = !s.start_paused,
                     2 => s.repeat = !s.repeat,
                     4 => s.no_stream_cell = !s.no_stream_cell,
@@ -650,12 +671,22 @@ impl App {
                     _ => {}
                 }
                 self.save();
+                #[cfg(target_os = "linux")]
+                if i == 5 {
+                    return self.present(presentation::Event::Refresh);
+                }
                 if i == 0 {
                     return Task::batch([self.feeds(false), self.hub.load_day(false)]);
                 }
             }
             Msg::Dashboard(_) | Msg::Escape => {}
-            Msg::Photo(photo) => self.hub.photo = photo,
+            Msg::Photo(photo) => {
+                self.hub.photo = photo;
+                #[cfg(target_os = "linux")]
+                if self.hub.store.second_screen {
+                    return self.present(presentation::Event::Refresh);
+                }
+            }
             Msg::StudyOverview => {
                 self.hub.filter.clear();
                 self.hub.tag = None;
@@ -1086,6 +1117,14 @@ impl App {
                 self.hub.editor = iced::widget::text_editor::Content::with_text(&mark.note);
                 self.hub.draft = Some(mark);
                 return reset_pane();
+            }
+            Msg::Choice(key, value) => {
+                if let Some(value) = value {
+                    self.hub.store.answers.insert(key, value);
+                } else {
+                    self.hub.store.answers.remove(&key);
+                }
+                self.save();
             }
             Msg::Answer(key, a) => {
                 if let Some(editor) = self.answers.get_mut(&key) {

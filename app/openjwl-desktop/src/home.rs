@@ -56,7 +56,7 @@ impl App {
         } else {
             50
         };
-        let cell = (self.window_height / 7.).floor().clamp(32., 50.);
+        let cell = (self.window_height / 6.).floor().clamp(32., 50.);
         let mut nav = Column::new().width(rail);
 
         let entry =
@@ -100,7 +100,6 @@ impl App {
             ("Publications", "Media", Screen::Music),
             ("Meetings", "Meetings", Screen::Meetings),
             ("Study", "Personal Study", Screen::Study),
-            ("Settings", "Settings", Screen::Settings),
         ] {
             let active = match screen {
                 Screen::Music => media,
@@ -533,11 +532,7 @@ impl App {
             return container(content)
                 .width(Fill)
                 .height(Fill)
-                .max_width(if self.window_width >= 920. {
-                    (self.window_width * 0.43).clamp(420., 780.)
-                } else {
-                    self.window_width
-                })
+                .max_width(self.reference_width())
                 .style(bg(WHITE))
                 .into();
         }
@@ -895,6 +890,13 @@ impl App {
 }
 
 impl App {
+    fn reference_width(&self) -> f32 {
+        if self.window_width >= 920. {
+            (self.window_width * 0.43).clamp(420., 780.)
+        } else {
+            self.window_width
+        }
+    }
     fn reference_panel<'a>(&'a self, p: &'a reference::Preview) -> Column<'a, Msg> {
         use dashboard::ReferenceState;
         let d = &self.dashboard;
@@ -1014,14 +1016,11 @@ impl App {
         body = body.spacing(0);
         let mut previous = 0;
         for paragraph in &p.rows {
-            let gap = paragraph
-                .layout
-                .before
-                .unwrap_or(self.prefs.size)
-                .max(previous);
-            previous = paragraph.layout.after.unwrap_or(self.prefs.size);
+            let metrics = paragraph.layout.at_width(self.reference_width());
+            let gap = metrics.before.unwrap_or(self.prefs.size).max(previous);
+            previous = metrics.after.unwrap_or(self.prefs.size);
             body = body.push(
-                container(self.formatted_paragraph(paragraph, self.prefs.size, None))
+                container(self.formatted_paragraph(paragraph, metrics, self.prefs.size, None))
                     .padding(iced::Padding::from([0, 5]).top(gap))
                     .width(Fill),
             );

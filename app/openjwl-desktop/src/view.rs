@@ -91,6 +91,8 @@ fn tinted(name: &str, scale: f32, stroke: &str) -> El<'static> {
 "More"=>"M3 12h1m7 0h1m7 0h1",
 "Daily text"=>"M3 5h18v16H3zM7 2v6M17 2v6M3 10h18M8 15h8",
 "Meetings"=>"M5 13v-2l5-2V7a3 3 0 1 1 4 0v2l5 2v2M2 16h20M6 16l2 6M18 16l-2 6",
+"Wheat"=>"M12 22V7M12 8Q7 4 12 1Q17 4 12 8M12 13Q5 13 5 6Q12 7 12 13M12 13Q19 13 19 6Q12 7 12 13M12 19Q5 19 5 13Q12 14 12 19M12 19Q19 19 19 13Q12 14 12 19",
+"Sheep"=>"M6 17Q1 16 3 11Q1 6 7 6Q10 1 14 5Q20 4 19 9M6 17H15M7 17V21M14 17V21M14 10Q18 7 22 10L20 16Q17 19 15 15ZM19 12h.2",
 "Music"=>"M8 18V5l13-3v14M8 18a3 3 0 1 1-3-3h3M21 16a3 3 0 1 1-3-3h3",
 "Search"=>"M17 10a7 7 0 1 0-14 0 7 7 0 1 0 14 0M15 15l7 7",
 "Online"=>"M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20",
@@ -137,10 +139,17 @@ fn tool(name: &'static str, m: Msg) -> El<'static> {
     scaled_tool(name, m, 1.)
 }
 fn scaled_tool(name: &'static str, m: Msg, scale: f32) -> El<'static> {
+    icon_tool(name, m, scale, "#604187", LIGHT)
+}
+fn icon_tool(name: &'static str, m: Msg, scale: f32, stroke: &str, hover: Color) -> El<'static> {
     tooltip(
-        button(container(icon(name, true, 1.05 * scale)).center(42. * scale))
+        button(container(tinted(name, 1.05 * scale, stroke)).center(42. * scale))
             .padding(0)
-            .style(flat(Color::TRANSPARENT))
+            .style(move |_, state| button::Style {
+                background: matches!(state, button::Status::Hovered | button::Status::Pressed)
+                    .then_some(hover.into()),
+                ..Default::default()
+            })
             .on_press(m),
         text(name).size(13),
         tooltip::Position::Bottom,
@@ -234,6 +243,35 @@ impl App {
             58
         }
     }
+    fn toolbar_colors(&self) -> (Color, Color) {
+        let background = self.extensions.heading.unwrap_or(PURPLE);
+        let linear = background.into_linear();
+        let luminance = linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+        (
+            background,
+            if luminance > 0.179 {
+                Color::BLACK
+            } else {
+                WHITE
+            },
+        )
+    }
+    fn toolbar_style(&self) -> container::Style {
+        let (background, foreground) = self.toolbar_colors();
+        container::Style::default()
+            .background(background)
+            .color(foreground)
+    }
+    fn toolbar_action(&self, name: &'static str, message: Msg, scale: f32) -> El<'static> {
+        let (_, color) = self.toolbar_colors();
+        icon_tool(
+            name,
+            message,
+            scale,
+            if color == WHITE { "#ffffff" } else { "#000000" },
+            Color { a: 0.14, ..color },
+        )
+    }
     fn page(&self) -> El<'_> {
         use Screen::*;
         let scale = self.ui_scale();
@@ -265,7 +303,7 @@ impl App {
                 .map(|b| b.title.as_str())
                 .unwrap_or("Read"),
         };
-        let action = |n, m| scaled_tool(n, m, scale);
+        let action = |n, m| self.toolbar_action(n, m, scale);
         let bar_height = self.toolbar_height();
         let mut top = row![
             text(title)
@@ -276,9 +314,14 @@ impl App {
         ];
         if self.screen == Home {
             top = row![
-                horizontal_space().width(if self.window_width >= 640. { 84. } else { 0. }),
-                text("Home").font(BOLD).size(18).align_x(Center).width(Fill),
-                action("Reload", dashboard::event(dashboard::Event::Refresh))
+                horizontal_space().width(if self.window_width >= 640. {
+                    126. * scale
+                } else {
+                    0.
+                }),
+                text(title).font(BOLD).size(18).align_x(Center).width(Fill),
+                action("Reload", dashboard::event(dashboard::Event::Refresh)),
+                action("Settings", Msg::Go(Settings))
             ];
         } else if self.screen == Daily {
             top = row![
@@ -425,7 +468,7 @@ impl App {
         .padding([0, if self.narrow() { 4 } else { 12 }])
         .height(bar_height);
         let mut main = column![
-            top,
+            container(top).width(Fill).style(|_| self.toolbar_style()),
             container("")
                 .width(Fill)
                 .height(1)
@@ -455,22 +498,24 @@ impl App {
         if self.screen == Bible && !self.hub.passage.books.is_empty() && !self.reading() {
             main = main.push(self.bible_tabs())
         }
+        // Keep the scrollable at a stable child index while a verse loads.
+        let mut notices = Column::new();
         if let Some(status) = self.hub.working {
-            main = main.push(container(text(status).color(PURPLE)).padding(8))
+            notices = notices.push(container(text(status).color(PURPLE)).padding(8))
         }
         if self.busy {
-            main =
-                main.push(container(text("Loading publication…").size(14).color(PURPLE)).padding(8))
+            notices = notices
+                .push(container(text("Loading publication…").size(14).color(PURPLE)).padding(8))
         }
         if let Some(e) = &self.error {
-            main = main.push(
+            notices = notices.push(
                 row![text(e).width(Fill), label("Dismiss", Msg::Dismiss)]
                     .padding(10)
                     .align_y(Center),
             )
         }
         if self.reading() && self.hub.text_size {
-            main = main.push(
+            notices = notices.push(
                 container(
                     row![
                         text("A").size(14),
@@ -488,6 +533,7 @@ impl App {
                 .style(bg(GRAY)),
             );
         }
+        main = main.push(notices);
         let body = match self.screen {
             Home => self.home(),
             Daily | Bible | Publications | Meetings | Music | Search | Online | Study => {
@@ -624,7 +670,13 @@ impl App {
         container(main)
             .width(Fill)
             .height(Fill)
-            .style(bg(WHITE))
+            .style(move |theme| {
+                if self.reading() {
+                    container::Style::default().color(INK)
+                } else {
+                    bg(WHITE)(theme)
+                }
+            })
             .into()
     }
     fn list(&self) -> El<'_> {
@@ -762,10 +814,17 @@ impl App {
             if start > 0 {
                 page = page.push(label("Show full article", Msg::Full))
             }
+            let pane = if self.window_width >= 820. && (self.hub.study || self.hub.draft.is_some())
+            {
+                self.study_width() + 1.
+            } else {
+                0.
+            };
+            let viewport = self.window_width - 50. - 64. - pane;
             let mut previous = 0;
             for (i, part) in article.iter().enumerate().skip(start) {
                 let metrics = match part {
-                    Piece::Rich(p) => p.layout,
+                    Piece::Rich(p) => p.layout.at_width(viewport),
                     _ => formatted::BlockLayout::default(),
                 };
                 let gap = metrics.before.unwrap_or(size).max(previous);
@@ -775,6 +834,7 @@ impl App {
                         let mark = self.paragraph(i, &p.plain());
                         let line = self.formatted_paragraph(
                             p,
+                            metrics,
                             size,
                             Some(
                                 self.current_mark(&mark)
@@ -782,7 +842,29 @@ impl App {
                                     .unwrap_or_else(|| mark.clone()),
                             ),
                         );
-                        self.marked(mark, line)
+                        let line = self.marked(mark, line);
+                        if let Some(field) = &p.choice {
+                            let selected = self.hub.store.answers.get(&field.key);
+                            let key = field.key.clone();
+                            let control: El = if let Some(option) = &field.option {
+                                iced::widget::radio(
+                                    "",
+                                    true,
+                                    (selected == Some(option)).then_some(true),
+                                    |_| Msg::Choice(key, Some(option.clone())),
+                                )
+                                .into()
+                            } else {
+                                iced::widget::checkbox("", selected.is_some())
+                                    .on_toggle(move |on| {
+                                        Msg::Choice(key.clone(), on.then(|| "1".into()))
+                                    })
+                                    .into()
+                            };
+                            row![control, line].align_y(Center).into()
+                        } else {
+                            line
+                        }
                     }
                     Piece::Answer(key, label) => {
                         let Some(editor) = self.answers.get(key) else {
@@ -810,21 +892,24 @@ impl App {
                             .on_action(move |a| Msg::Answer(key.clone(), a))
                             .into()
                     }
-                    Piece::Photo(p, link) => button(
-                        image(p.clone())
-                            .width(Fill)
-                            .height(iced::Length::Shrink)
-                            .content_fit(ContentFit::Contain),
-                    )
-                    .padding(0)
-                    .width(Fill)
-                    .style(flat(WHITE))
-                    .on_press(
-                        link.as_ref()
-                            .map(reference::Link::message)
-                            .unwrap_or_else(|| Msg::Photo(Some(p.clone()))),
-                    )
-                    .into(),
+                    Piece::Photo(p, link, divider) => with_divider(
+                        button(
+                            image(p.clone())
+                                .width(Fill)
+                                .height(iced::Length::Shrink)
+                                .content_fit(ContentFit::Contain),
+                        )
+                        .padding(0)
+                        .width(Fill)
+                        .style(flat(WHITE))
+                        .on_press(
+                            link.as_ref()
+                                .map(reference::Link::message)
+                                .unwrap_or_else(|| Msg::Photo(Some(p.clone()))),
+                        )
+                        .into(),
+                        *divider,
+                    ),
                     Piece::Jump(t, i) => label(
                         t,
                         if self.screen == Screen::Bible {
@@ -850,9 +935,10 @@ impl App {
                 page = page.push(label("Next section", Msg::Step(1)))
             }
         }
+        // The window already clears to white. A document-sized background
+        // would force a clipped fill on every scroll frame.
         container(page.push(iced::widget::vertical_space().height(64)))
             .center_x(Fill)
-            .style(bg(WHITE))
             .into()
     }
 }
@@ -959,6 +1045,13 @@ impl App {
                 Some((0, s.offline)),
             ),
             ("", "Download media to", folder.as_str(), None),
+            #[cfg(target_os = "linux")]
+            (
+                "PRESENTATION",
+                "Second screen",
+                self.presentation.description(s.second_screen),
+                Some((5, s.second_screen)),
+            ),
             (
                 "PLAYLISTS",
                 "Start paused",
@@ -1087,6 +1180,8 @@ impl App {
             "Buffering…"
         } else if p.audio_only() {
             "Audio"
+        } else if p.projecting() {
+            "Playing on the second screen"
         } else {
             ""
         };
@@ -1280,6 +1375,7 @@ impl App {
     fn formatted_paragraph<'a>(
         &'a self,
         p: &'a formatted::Paragraph,
+        m: formatted::BlockLayout,
         size: u16,
         mark: Option<Mark>,
     ) -> El<'a> {
@@ -1302,8 +1398,15 @@ impl App {
                 font.style = iced::font::Style::Italic;
             }
             if s.serif || self.extensions.serif && s.heading == 0 {
-                font.family = iced::font::Family::Serif;
+                font.family = iced::font::Family::Name("Noto Serif");
+            } else {
+                font.family = iced::font::Family::Name("Noto Sans");
             }
+            let link_color = if s.color == Some(WHITE) {
+                iced::color!(0x9fb9e3)
+            } else {
+                s.color.unwrap_or(link_color)
+            };
             let mut part = span(run.value.as_str())
                 .font(font)
                 .size(size as f32 * s.scale)
@@ -1351,7 +1454,19 @@ impl App {
                 text.into()
             }
         };
-        let m = p.layout;
+        let line: El = if let Some(name) = m.icon {
+            let px = size as f32 * style.scale / 1.205;
+            let badge = if let Some(color) = m.icon_bg {
+                container(tinted(name, px / 21., "#ffffff"))
+                    .padding(5)
+                    .style(bg(color))
+            } else {
+                container(tinted(name, px / 21., "#4a6da7"))
+            };
+            row![badge, line].spacing(8).width(Fill).into()
+        } else {
+            line
+        };
         let inset = if style.background.is_some() { 12 } else { 0 };
         let mut body = container(line).width(Fill).padding(
             iced::Padding::default()
@@ -1364,7 +1479,8 @@ impl App {
             body = body.style(bg(background));
         }
         let mut result: El = body.into();
-        if let (Some(border), Some(edge)) = (style.border, m.edge) {
+        if let Some(edge) = m.edge {
+            let border = style.border.unwrap_or(iced::color!(0xa7a7a7));
             let width = m.thickness.max(1);
             let rule = || container("").width(Fill).height(width).style(bg(border));
             result = match edge {
@@ -1379,21 +1495,24 @@ impl App {
                 formatted::Edge::Bottom => column![result, rule()].into(),
             };
         }
-        if let Some((color, height, fraction)) = m.divider {
-            let rule = container("")
-                .height(height)
-                .width(iced::Length::FillPortion(2))
-                .style(bg(color));
-            let side = || horizontal_space().width(iced::Length::FillPortion(fraction - 1));
-            let bar: El = if fraction == 1 {
-                rule.into()
-            } else {
-                row![side(), rule, side()].into()
-            };
-            result = column![result, bar].spacing(8).into();
-        }
-        result
+        with_divider(result, m.divider)
     }
+}
+fn with_divider(mut result: El<'_>, divider: Option<formatted::Divider>) -> El<'_> {
+    if let Some((color, height, fraction)) = divider {
+        let rule = container("")
+            .height(height)
+            .width(iced::Length::FillPortion(2))
+            .style(bg(color));
+        let side = || horizontal_space().width(iced::Length::FillPortion(fraction - 1));
+        let bar: El = if fraction == 1 {
+            rule.into()
+        } else {
+            row![side(), rule, side()].into()
+        };
+        result = column![result, bar].spacing(8).into();
+    }
+    result
 }
 impl App {
     fn plugin_panels<'a>(&'a self, mut col: Column<'a, Msg>, hook: &str) -> Column<'a, Msg> {

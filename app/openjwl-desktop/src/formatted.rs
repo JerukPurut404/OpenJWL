@@ -27,8 +27,14 @@ pub struct Run {
     pub link: Option<crate::reference::Link>,
     pub style: Style,
 }
+pub struct Choice {
+    pub key: String,
+    pub option: Option<String>,
+}
 #[derive(Default)]
 pub struct Paragraph {
+    pub choice: Option<Box<Choice>>,
+    label_id: Option<String>,
     pub layout: BlockLayout,
     pub runs: Vec<Run>,
     pub citations: Citations,
@@ -38,16 +44,22 @@ pub struct Paragraph {
 // Keep box metrics on blocks, not on every text span.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct BlockLayout {
+    desktop_before: Option<u16>,
+    desktop_top: Option<u16>,
+    desktop_inset: Option<u16>,
+    pub icon: Option<&'static str>,
+    pub icon_bg: Option<Color>,
     pub before: Option<u16>,
     pub after: Option<u16>,
     pub top: u16,
     pub bottom: u16,
     pub inset: u16,
     pub edge: Option<Edge>,
+    edge_group: usize,
     pub thickness: u16,
     compact: bool,
     group: usize,
-    pub divider: Option<(Color, u16, u16)>,
+    pub divider: Option<Divider>,
 }
 #[derive(Clone, Copy, PartialEq)]
 pub enum Edge {
@@ -56,6 +68,15 @@ pub enum Edge {
     Bottom,
 }
 impl BlockLayout {
+    pub fn at_width(mut self, width: f32) -> Self {
+        if width >= 760. {
+            self.before = self.desktop_before.or(self.before);
+            self.top = self.desktop_top.unwrap_or(self.top);
+            self.inset = self.desktop_inset.unwrap_or(self.inset);
+        }
+        self
+    }
+
     fn apply(&mut self, e: &BytesStart<'_>, group: usize) {
         for class in attr(e, b"class").unwrap_or_default().split_whitespace() {
             let Some((key, value)) = class.split_once("--") else {
@@ -63,8 +84,22 @@ impl BlockLayout {
             };
             let n = value.parse::<u16>().unwrap_or(0).min(32);
             let px = n * 4;
+            if key.starts_with("du-borderStyle-") {
+                self.edge_group = group;
+            }
             match key {
                 "du-margin-top" => self.before = Some(px),
+                "du-margin-top-desktopOnly" => self.desktop_before = Some(px),
+                "dc-icon" => {
+                    self.icon = match value {
+                        "gem" => Some("Study"),
+                        "wheat" => Some("Wheat"),
+                        "sheep" => Some("Sheep"),
+                        "music" => Some("Music"),
+                        _ => None,
+                    }
+                }
+                "dc-icon-bgColor" => self.icon_bg = color(value),
                 "du-margin-bottom" => self.after = Some(px),
                 "du-margin-vertical" => {
                     self.before = Some(px);
@@ -75,13 +110,15 @@ impl BlockLayout {
                     self.group = group;
                 }
                 "du-padding-top" => self.top = px,
+                "du-padding-top-desktopOnly" => self.desktop_top = Some(px),
                 "du-padding-bottom" => self.bottom = px,
                 "du-padding-vertical" => {
                     self.top = px;
                     self.bottom = px;
                 }
                 "du-margin-inlineStart" | "du-padding-inlineStart" => self.inset = px,
-                "du-borderWidth" => self.thickness = n.min(8),
+                "du-margin-inlineStart-desktopOnly" => self.desktop_inset = Some(px),
+                "du-borderWidth" => self.thickness = n.min(12),
                 "du-borderStyle-top" => self.edge = Some(Edge::Top),
                 "du-borderStyle-bottom" => self.edge = Some(Edge::Bottom),
                 "du-borderStyle-inlineStart" => self.edge = Some(Edge::Start),
@@ -95,9 +132,10 @@ impl Paragraph {
         self.runs.iter().map(|r| r.value.as_str()).collect()
     }
 }
+pub type Divider = (Color, u16, u16);
 pub enum Part {
     Text(Paragraph),
-    Picture(String, Option<crate::reference::Link>),
+    Picture(String, Option<crate::reference::Link>, Option<Divider>),
     Answer(String, String),
 }
 fn attr(e: &BytesStart<'_>, k: &[u8]) -> Option<String> {
@@ -108,30 +146,10 @@ fn attr(e: &BytesStart<'_>, k: &[u8]) -> Option<String> {
         .ok()
         .map(|v| v.into_owned())
 }
+#[path = "reader_colors.rs"]
+mod reader_colors;
 fn color(s: &str) -> Option<Color> {
-    let c = match s {
-        "bgSecondary" => 0xf1f1f1,
-        "borderDefault" => 0xa7a7a7,
-        "textDefault" => 0x292929,
-        "teal-700" => 0x2a6b77,
-        "gold-700" => 0x9b6d17,
-        "maroon-600" => 0x942926,
-        "maroon-700" => 0x801816,
-        "white" => 0xffffff,
-        "black" => 0,
-        "textSubdued" => 0x626262,
-        "coolGray-700" => 0x375255,
-        "coral-500" => 0xc3673c,
-        "blue-500" => 0x4a6da7,
-        "blue-600" => 0x345996,
-        _ if s.starts_with("blue") => 0x345996,
-        _ if s.starts_with("teal") => 0x287a77,
-        _ if s.starts_with("purple") => 0x604187,
-        _ if s.starts_with("red") => 0x9b3434,
-        _ if s.starts_with("green") => 0x447254,
-        _ if s.starts_with("gray") => 0x626262,
-        _ => return None,
-    };
+    let c = reader_colors::rgb(s)?;
     Some(Color::from_rgb8((c >> 16) as u8, (c >> 8) as u8, c as u8))
 }
 impl Style {
@@ -148,6 +166,9 @@ impl Style {
             b"u" => self.underline = true,
             b"small" | b"sup" | b"sub" | b"figcaption" => self.scale = 0.83,
             b"a" => {
+                if self.color == color("textSubdued") {
+                    self.color = None;
+                }
                 if let Some(verses) = attr(e, b"data-targetverses") {
                     let decode = |s: &str| {
                         let n = s.parse::<i64>().ok()?;
@@ -190,6 +211,8 @@ impl Style {
                 "du-fontFamily--sansSerif" => self.serif = false,
                 "du-fontSize--base" => self.scale = parent_scale,
                 "du-fontSize--baseMinus1" => self.scale = parent_scale / 1.205,
+                "du-fontSize--baseMinus3" => self.scale = parent_scale / 1.205_f32.powi(3),
+                "du-fontSize--basePlus4" => self.scale = parent_scale * 1.205_f32.powi(4),
                 "du-fontSize--baseMinus2" => self.scale = parent_scale / 1.205_f32.powi(2),
                 "du-fontSize--basePlus1" => self.scale = parent_scale * 1.205,
                 "du-fontSize--basePlus2" => self.scale = parent_scale * 1.205_f32.powi(2),
@@ -239,6 +262,7 @@ pub fn parse(xml: &str) -> Result<Vec<Part>, String> {
     let mut p = Paragraph::default();
     let mut space = false;
     let mut label_for = None;
+    let mut choices = std::collections::HashMap::new();
     let mut count = 0;
     let mut layout = BlockLayout::default();
     let mut block_id = 0;
@@ -264,6 +288,7 @@ pub fn parse(xml: &str) -> Result<Vec<Part>, String> {
                 if tag.as_ref() == b"label" {
                     flush(&mut out, &mut p);
                     label_for = attr(&e, b"for");
+                    p.label_id = label_for.clone();
                 }
                 stack.push((style, link.clone(), layout));
                 if boundary(tag.as_ref()) {
@@ -274,7 +299,7 @@ pub fn parse(xml: &str) -> Result<Vec<Part>, String> {
                 if tag.as_ref() == b"hr" {
                     // Attach separators to the preceding block so mark indices stay stable.
                     flush(&mut out, &mut p);
-                    if let Some(Part::Text(previous)) = out.last_mut() {
+                    if let Some(previous) = out.last_mut() {
                         let mut rule = Style::default();
                         rule.apply(b"hr", &e, &mut p);
                         let mut metrics = BlockLayout::default();
@@ -286,14 +311,25 @@ pub fn parse(xml: &str) -> Result<Vec<Part>, String> {
                         {
                             Some("oneQuarter") => 4,
                             Some("oneSixth") => 6,
+                            Some("oneFifth") => 5,
+                            Some("oneEighth") => 8,
+                            Some("oneHalf") => 2,
+                            Some("oneThird") => 3,
                             _ => 1,
                         };
-                        previous.layout.divider = Some((
+                        let divider = Some((
                             rule.border.unwrap_or(iced::color!(0xa7a7a7)),
                             metrics.thickness.max(1),
                             fraction,
                         ));
-                        previous.layout.after = metrics.after;
+                        match previous {
+                            Part::Text(p) => {
+                                p.layout.divider = divider;
+                                p.layout.after = metrics.after;
+                            }
+                            Part::Picture(_, _, rule) => *rule = divider,
+                            Part::Answer(..) => {}
+                        }
                     }
                 }
                 if tag.as_ref() == b"a" || (tag.as_ref() == b"img" && link.is_none()) {
@@ -318,7 +354,32 @@ pub fn parse(xml: &str) -> Result<Vec<Part>, String> {
                             .and_then(|v| v.strip_prefix("jwpub-media://").map(str::to_owned))
                         {
                             flush(&mut out, &mut p);
-                            out.push(Part::Picture(name, link.clone()));
+                            out.push(Part::Picture(name, link.clone(), None));
+                        }
+                    }
+                    b"input"
+                        if matches!(attr(&e, b"type").as_deref(), Some("checkbox" | "radio")) =>
+                    {
+                        if let Some(id) = attr(&e, b"id").filter(|s| !s.is_empty() && s.len() < 128)
+                        {
+                            let radio = attr(&e, b"type").as_deref() == Some("radio");
+                            let key = if radio {
+                                attr(&e, b"name")
+                                    .filter(|s| !s.is_empty() && s.len() < 128)
+                                    .unwrap_or_else(|| id.clone())
+                            } else {
+                                id.clone()
+                            };
+                            if choices.len() >= 10000 {
+                                return Err("Too many form fields".into());
+                            }
+                            choices.insert(
+                                id.clone(),
+                                Choice {
+                                    key,
+                                    option: radio.then_some(id),
+                                },
+                            );
                         }
                     }
                     b"textarea" | b"input"
@@ -394,9 +455,26 @@ pub fn parse(xml: &str) -> Result<Vec<Part>, String> {
         }
     }
     flush(&mut out, &mut p);
+    // Associate controls with existing labels without adding article indices.
+    for part in &mut out {
+        if let Part::Text(p) = part {
+            if let Some(id) = p.label_id.take() {
+                p.choice = choices.remove(&id).map(Box::new);
+            }
+        }
+    }
     for i in 1..out.len() {
         let (left, right) = out.split_at_mut(i);
         if let (Part::Text(a), Part::Text(b)) = (&mut left[i - 1], &mut right[0]) {
+            // A box border belongs to the group, not every child paragraph.
+            if a.layout.edge_group == b.layout.edge_group {
+                if matches!(b.layout.edge, Some(Edge::Top)) {
+                    b.layout.edge = None;
+                }
+                if matches!(a.layout.edge, Some(Edge::Bottom)) {
+                    a.layout.edge = None;
+                }
+            }
             if a.layout.compact && a.layout.group == b.layout.group {
                 a.layout.after = Some(0);
                 b.layout.before = Some(0);
@@ -471,4 +549,52 @@ fn workbook_hierarchy_and_focus_layout() {
         body.layout.divider,
         Some((color("coral-500").unwrap(), 2, 4))
     );
+}
+
+#[test]
+fn watchtower_box_colors_and_rules() {
+    let parts=parse(r#"<div class="du-bgColor--warmGray-50 du-borderStyle-top--solid du-borderWidth--10 du-borderColor--cyan-600"><h2 class="du-color--gray-800">Heading</h2><p>Body</p></div><hr class="du-borderColor--indigo-600 du-width--oneSixth"/>"#).unwrap();
+    let [Part::Text(title), Part::Text(body)] = parts.as_slice() else {
+        panic!()
+    };
+    assert!(matches!(title.layout.edge, Some(Edge::Top)));
+    assert_eq!(title.layout.thickness, 10);
+    assert!(title.style.border.is_some() && title.style.color.is_some());
+    assert!(body.layout.edge.is_none() && body.style.background.is_some());
+    assert_eq!(
+        body.layout.divider,
+        Some((color("indigo-600").unwrap(), 1, 6))
+    );
+}
+
+#[test]
+fn desktop_spacing_and_workbook_icons() {
+    let parts=parse(r#"<div class="dc-icon--wheat dc-icon-bgColor--gold-600"><h2 class="du-margin-top--2 du-margin-top-desktopOnly--4 du-padding-top--4 du-padding-top-desktopOnly--5 du-margin-inlineStart-desktopOnly--6">Heading</h2></div><p>Body</p>"#).unwrap();
+    let [Part::Text(title), Part::Text(body)] = parts.as_slice() else {
+        panic!()
+    };
+    let small = title.layout.at_width(759.);
+    let wide = title.layout.at_width(760.);
+    assert_eq!((small.before, small.top, small.inset), (Some(8), 16, 0));
+    assert_eq!((wide.before, wide.top, wide.inset), (Some(16), 20, 24));
+    assert_eq!(wide.icon, Some("Wheat"));
+    assert_eq!(wide.icon_bg, Some(iced::color!(0xd68f00)));
+    assert!(body.layout.icon.is_none());
+    assert_eq!(title.plain(), "Heading");
+}
+#[test]
+fn media_rules_and_form_labels_keep_paragraph_indices() {
+    let parts=parse(r#"<img src="jwpub-media://sample.jpg"/><hr class="du-width--oneEighth du-borderColor--cyan-600"/><input type="checkbox" id="a"/><label for="a">Check</label><label for="b">First</label><input id="b" type="radio" name="group"/><input id="c" type="radio" name="group"/><label for="c">Second</label>"#).unwrap();
+    let [Part::Picture(_, _, rule), Part::Text(a), Part::Text(b), Part::Text(c)] = parts.as_slice()
+    else {
+        panic!()
+    };
+    assert_eq!(*rule, Some((iced::color!(0x2f8ac9), 1, 8)));
+    assert!(a.choice.as_ref().unwrap().option.is_none());
+    let b = b.choice.as_ref().unwrap();
+    let c = c.choice.as_ref().unwrap();
+    assert_eq!(b.key, c.key);
+    assert_ne!(b.option, c.option);
+    assert_eq!(color("gray-200"), Some(iced::color!(0xc0c0c0)));
+    assert_eq!(color("warmGray-50"), Some(iced::color!(0xf0eeea)));
 }

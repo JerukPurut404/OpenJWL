@@ -7,7 +7,7 @@ rust-version = "1.90"
 
 [dependencies]
 libmpv2 = { version = "7.0.1", default-features = false }
-x11rb = {version = "0.13", features = ["shape"]}
+x11rb = {version = "0.13", features = ["shape","randr"]}
 raw-window-handle = "0.6"
 rusqlite = { version = "0.32", features = ["bundled"] }
 openjwl-jwpub = { path = "../../crates/openjwl-jwpub" }
@@ -28,7 +28,6 @@ zip = { version = "2.6", default-features = false, features = ["deflate"] }
 flate2="1"
 rhai = { version = "1.23", default-features = false, features = ["std", "sync", "no_module"] }
 
-[dev-dependencies]
 iced_runtime = "0.13"
 iced_graphics = "0.13"
 tiny-skia = "0.11"

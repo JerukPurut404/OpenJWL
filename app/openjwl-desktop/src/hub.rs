@@ -91,6 +91,8 @@ pub struct Store {
     pub media_dir: Option<PathBuf>,
     pub block_cell: bool,
     pub offline: bool,
+    #[cfg(target_os = "linux")]
+    pub second_screen: bool,
     pub start_paused: bool,
     pub repeat: bool,
     pub favorites: Vec<catalog::Card>,

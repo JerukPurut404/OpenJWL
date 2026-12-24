@@ -316,7 +316,7 @@ mod tests {
     #[test]
     fn linked_thumbnail() {
         let parts=formatted::parse(r#"<img src="jwpub-media://thumbnail.jpg" data-video="webpubvid://?pub=mwbv&amp;issue=202611&amp;track=1&amp;langwritten=O"/>"#).unwrap();
-        let [Part::Picture(_, Some(link))] = parts.as_slice() else {
+        let [Part::Picture(_, Some(link), _)] = parts.as_slice() else {
             panic!()
         };
         assert_eq!(

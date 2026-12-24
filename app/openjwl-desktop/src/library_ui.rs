@@ -51,31 +51,34 @@ impl App {
         let s = &self.shelf;
         let narrow = self.window_width < 800.;
 
+        let header_action = |name, msg| self.toolbar_action(name, msg, 1.);
         let mut header = row![
             column![
                 text("Library").size(21),
-                text(self.language_name()).size(14).color(DIM)
+                text(self.language_name()).size(14)
             ]
             .width(Fill),
-            control("Search", Msg::Go(Screen::Search))
+            header_action("Search", Msg::Go(Screen::Search))
         ]
         .align_y(Center);
         header = header
             .push(match s.tab {
-                Tab::Downloaded => control("Sort", msg(A::Sort)),
-                Tab::Updates => control("Reload", msg(A::Refresh)),
-                _ => control(
+                Tab::Downloaded => header_action("Sort", msg(A::Sort)),
+                Tab::Updates => header_action("Reload", msg(A::Refresh)),
+                _ => header_action(
                     "Translations",
                     dashboard::event(dashboard::Event::Languages(None)),
                 ),
             })
-            .push(control(
+            .push(header_action(
                 "History",
                 dashboard::event(dashboard::Event::History),
             ));
-        let mut body = column![container(header).padding([7, 14]).style(panel(PAPER))]
-            .width(Fill)
-            .height(Fill);
+        let mut body = column![container(header)
+            .padding([7, 14])
+            .style(|_| self.toolbar_style())]
+        .width(Fill)
+        .height(Fill);
         let mut tabs = Row::new();
         for (t, label) in TABS {
             let active = t == s.tab;

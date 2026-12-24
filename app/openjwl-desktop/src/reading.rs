@@ -493,6 +493,68 @@ mod previews {
         }
     }
     #[test]
+    #[ignore = "requires a long OPENJWL_MAGAZINE article and isolated profile"]
+    fn scripture_preserves_reader_scroll() {
+        use iced_runtime::core::{
+            widget::{operation::Scrollable, Id, Operation},
+            Vector,
+        };
+        struct Offset(f32);
+        impl Operation for Offset {
+            fn container(
+                &mut self,
+                _: Option<&Id>,
+                _: Rectangle,
+                children: &mut dyn FnMut(&mut dyn Operation),
+            ) {
+                children(self)
+            }
+            fn scrollable(
+                &mut self,
+                _: &mut dyn Scrollable,
+                id: Option<&Id>,
+                _: Rectangle,
+                _: Rectangle,
+                translation: Vector,
+            ) {
+                if id == Some(&Id::new("body")) {
+                    self.0 = translation.y;
+                }
+            }
+        }
+        let mut app = App::new(Prefs {
+            size: 19,
+            ..Default::default()
+        });
+        let book = Publication::load(std::env::var_os("OPENJWL_MAGAZINE").unwrap().into()).unwrap();
+        app.book = Some(book.clone());
+        app.index = 3;
+        app.display_article(book.article(3).unwrap());
+        app.screen = Screen::Read;
+        let size = Size::new(1067., 720.);
+        let _ = app.update(Msg::Resized(size));
+        let mut renderer = Renderer::new(Font::DEFAULT, Pixels(16.));
+        let mut ui = UserInterface::build(app.view(), size, Default::default(), &mut renderer);
+        ui.operate(
+            &renderer,
+            &mut iced_runtime::core::widget::operation::scrollable::scroll_to(
+                Id::new("body"),
+                scrollable::AbsoluteOffset { x: 0., y: 900. },
+            ),
+        );
+        let mut cache = ui.into_cache();
+        for loading in [true, false] {
+            app.hub.study = true;
+            app.hub.working = loading.then_some("Opening scripture…");
+            app.hub.pending = loading.then_some(Reference(1, 1, 1));
+            let mut ui = UserInterface::build(app.view(), size, cache, &mut renderer);
+            let mut offset = Offset(-1.);
+            ui.operate(&renderer, &mut offset);
+            assert_eq!(offset.0, 900.);
+            cache = ui.into_cache();
+        }
+    }
+    #[test]
     #[ignore = "requires OPENJWL_MAGAZINE and isolated profile"]
     fn responsive_layouts() {
         let mut app = App::new(Prefs {
@@ -845,42 +907,58 @@ fn scroll_benchmark() {
     use iced_runtime::{core::clipboard, UserInterface};
     let mut app = App::new(Prefs::default());
     app.screen = Screen::Publications;
-    for mode in ["video", "audio", "languages"] {
-        let s = &mut app.shelf;
-        s.images.clear();
-        s.tab = if mode == "video" {
-            Tab::Video
+    let reader = std::env::var_os("OPENJWL_READER_BENCH").is_some();
+    let modes: &[&str] = if reader {
+        &["reader"]
+    } else {
+        &["video", "audio", "languages"]
+    };
+    for &mode in modes {
+        if reader {
+            app.prefs.size = 19;
+            let book =
+                Publication::load(std::env::var_os("OPENJWL_MAGAZINE").unwrap().into()).unwrap();
+            app.index = 3;
+            app.screen = Screen::Read;
+            app.display_article(book.article(3).unwrap());
+            app.book = Some(book);
         } else {
-            Tab::Audio
-        };
-        let mut rows = vec![];
-        for i in 0..shelf::PAGE {
-            rows.push(Card::new(
-                format!("Category {i} • Sample media title"),
-                String::new(),
-                Target::Group(format!("Group{i}")),
-            ));
-            let (w, h) = if mode == "video" { (324, 90) } else { (90, 90) };
-            s.images.insert(
-                i,
-                iced::widget::image::Handle::from_rgba(w, h, vec![170; (w * h * 4) as usize]),
-            );
-        }
-        s.list = Arc::new(catalog::Listing {
-            rows,
-            status: String::new(),
-        });
-        if mode == "languages" {
-            app.dashboard.dialog = Some(Dialog::Languages(None));
-            let choices = (0..2000)
-                .map(|i| Language {
-                    code: format!("L{i}"),
-                    name: format!("Language {i}").into(),
-                    native: format!("Taal {i}"),
-                })
-                .collect();
-            let _ = app.dashboard_event(Event::Choices(0, Ok(choices)));
-            let _ = app.dashboard_event(Event::Filter("Taal".into()));
+            let s = &mut app.shelf;
+            s.images.clear();
+            s.tab = if mode == "video" {
+                Tab::Video
+            } else {
+                Tab::Audio
+            };
+            let mut rows = vec![];
+            for i in 0..shelf::PAGE {
+                rows.push(Card::new(
+                    format!("Category {i} • Sample media title"),
+                    String::new(),
+                    Target::Group(format!("Group{i}")),
+                ));
+                let (w, h) = if mode == "video" { (324, 90) } else { (90, 90) };
+                s.images.insert(
+                    i,
+                    iced::widget::image::Handle::from_rgba(w, h, vec![170; (w * h * 4) as usize]),
+                );
+            }
+            s.list = Arc::new(catalog::Listing {
+                rows,
+                status: String::new(),
+            });
+            if mode == "languages" {
+                app.dashboard.dialog = Some(Dialog::Languages(None));
+                let choices = (0..2000)
+                    .map(|i| Language {
+                        code: format!("L{i}"),
+                        name: format!("Language {i}").into(),
+                        native: format!("Taal {i}"),
+                    })
+                    .collect();
+                let _ = app.dashboard_event(Event::Choices(0, Ok(choices)));
+                let _ = app.dashboard_event(Event::Filter("Taal".into()));
+            }
         }
         let size = Size::new(1067., 720.);
         let mut renderer = Renderer::new(Font::DEFAULT, Pixels(16.));
@@ -890,8 +968,12 @@ fn scroll_benchmark() {
         let clock = std::time::Instant::now();
         let cursor = mouse::Cursor::Available(iced::Point::new(500., 400.));
         let mut ui = UserInterface::build(app.view(), size, cache, &mut renderer);
+        let mut frames = Vec::new();
         for i in 0..62 {
+            let start = std::time::Instant::now();
             if i == 60 {
+                frames.sort();
+                println!("median {:?}, p95 {:?}", frames[30], frames[57]);
                 println!("{mode}: {:?} per frame", clock.elapsed() / 60);
             }
             let mut messages = vec![];
@@ -942,6 +1024,7 @@ fn scroll_benchmark() {
                 Color::WHITE,
                 &[],
             );
+            frames.push(start.elapsed());
         }
     }
 }

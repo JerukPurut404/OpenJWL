@@ -15,3 +15,10 @@ debug = 0
 [profile.release]
 strip = true
 opt-level = 1
+
+# Optimize the CPU rasterizer used on every reader scroll frame.
+[profile.release.package.tiny-skia]
+opt-level = 3
+
+[profile.release.package.iced_tiny_skia]
+opt-level = 3

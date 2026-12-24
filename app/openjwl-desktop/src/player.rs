@@ -101,6 +101,8 @@ pub struct Player {
     id: Option<window::Id>,
     scale: f32,
     bounds: Option<Bounds>,
+    #[cfg(target_os = "linux")]
+    projection: Option<presentation::Target>,
 }
 
 pub fn playable(path: &std::path::Path) -> bool {
@@ -141,6 +143,25 @@ fn mount() -> Task<Msg> {
 }
 
 impl Player {
+    pub fn projecting(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            self.projection.is_some()
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            false
+        }
+    }
+    #[cfg(target_os = "linux")]
+    fn route(&mut self, screen: Option<presentation::Target>) {
+        let target = screen.filter(|_| !self.audio_only() && !self.ended && !self.failed);
+        if self.projection != target {
+            self.send(Command::Project(target));
+            self.projection = target;
+            self.bounds = None;
+        }
+    }
     pub fn streaming(&self) -> bool {
         self.path
             .to_str()
@@ -171,6 +192,10 @@ impl Player {
     }
     #[cfg(not(target_os = "android"))]
     fn start(&mut self, parent: Option<u32>) {
+        #[cfg(target_os = "linux")]
+        {
+            self.projection = None;
+        }
         self.bounds = None;
         self.buffering = true;
         self.failed = false;
@@ -216,6 +241,9 @@ impl Player {
         self.ended = false;
     }
     fn layout(&mut self, bounds: Option<iced::Rectangle>) {
+        if self.projecting() {
+            return;
+        }
         let s = self.scale;
         let next = bounds.filter(|b| b.width > 1. && b.height > 1.).map(|b| {
             Bounds(
@@ -544,6 +572,8 @@ impl App {
                 p.scale = scale;
                 #[cfg(not(target_os = "android"))]
                 p.start(parent);
+                #[cfg(target_os = "linux")]
+                p.route(self.presentation.target);
             }
             #[cfg(not(target_os = "android"))]
             Layout(bounds) => p.layout(if p.mini || self.dashboard.dialog.is_some() {
@@ -584,7 +614,13 @@ impl App {
                             return self.video_event(Next(1));
                         }
                     }
-                    if !p.audio_only() {
+                    #[cfg(target_os = "linux")]
+                    p.route(
+                        self.presentation
+                            .target
+                            .filter(|_| self.hub.photo.is_none()),
+                    );
+                    if !p.audio_only() && !p.projecting() && !p.ended {
                         if p.mini || self.dashboard.dialog.is_some() {
                             p.layout(None)
                         } else {

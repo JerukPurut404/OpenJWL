@@ -22,7 +22,11 @@ pub enum Piece {
     Rich(formatted::Paragraph),
     Answer(String, String),
     Jump(String, usize),
-    Photo(Handle, Option<crate::reference::Link>),
+    Photo(
+        Handle,
+        Option<crate::reference::Link>,
+        Option<formatted::Divider>,
+    ),
     Missing,
 }
 pub type Article = Vec<Piece>;
@@ -101,16 +105,26 @@ impl Publication {
             .max(1);
         let edge = (((24usize << 20) / (4 * count)) as f64).sqrt() as u32;
         let mut article = Vec::new();
+        // The backup writer expects a five-field InputField location.
+        let answer_key =
+            |tag: &str| serde_json::to_string(&(lang, &symbol, issue, doc, tag)).unwrap();
         for part in parts {
             article.push(match part {
-                Part::Text(p) => formatted::piece(p, &book.sections),
-                Part::Answer(id, label) => Piece::Answer(
-                    serde_json::to_string(&(lang, &symbol, issue, doc, id)).unwrap(),
-                    label,
-                ),
-                Part::Picture(name, link) => {
+                Part::Text(mut p) => {
+                    if let Some(field) = &mut p.choice {
+                        let kind = if field.option.is_some() {
+                            "radio"
+                        } else {
+                            "checkbox"
+                        };
+                        field.key = answer_key(&format!("{kind}:{}", field.key));
+                    }
+                    formatted::piece(p, &book.sections)
+                }
+                Part::Answer(id, label) => Piece::Answer(answer_key(&id), label),
+                Part::Picture(name, link, divider) => {
                     match photo(&mut book, &name, edge.min(900), edge.min(1080)) {
-                        Some(p) => Piece::Photo(p, link),
+                        Some(p) => Piece::Photo(p, link, divider),
                         None => Piece::Missing,
                     }
                 }

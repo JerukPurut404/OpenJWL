@@ -104,6 +104,14 @@ Highlights stay in the reader. Choose **Note** to add a separate personal note o
 
 The Linux player uses libmpv. X11 supports embedded playback. On native Wayland, video may open in a separate window. **Mini** keeps audio playing while you browse. Restore returns to video. In fullscreen, move the pointer to the bottom edge to reveal controls.
 
+### Second screen
+
+On a Linux X11 desktop with extended displays, turn on **Home → Settings → Presentation → Second screen**. The switch is off by default and OpenJWL remembers it across restarts. The app looks for a separate monitor every second. If there are several, it uses the first non-overlapping monitor away from the center of the main window. Mirrored displays cannot provide a separate audience view.
+
+The audience sees the verse and reference centered in white on black, without a year or heading. OpenJWL reads the year text from the local daily edition. Open a reader picture or play video to replace the slide. Closing the picture or finishing playback restores the slide. Audio-only playback leaves the slide visible. Playback controls, notes and navigation stay on the main screen. Mini lets you continue reading while the audience watches. Disconnecting the monitor or switching the feature off returns video to the desktop player.
+
+For offline use, open the current year's Daily Text in your chosen language beforehand. If the title page is unavailable, the 2026 fallback is Dutch for Dutch and English otherwise. In other years the slide stays black until the corresponding edition is available. The presentation window requires a 24-bit X11 desktop with RandR monitor support. Native Wayland and Android do not support this output.
+
 | Control | Action |
 | --- | --- |
 | Space | Play or pause |
@@ -152,7 +160,7 @@ The current exchange code supports a subset of schema 16. External notes can bec
 
 For development, put definitions in `plugins/` or `themes/` in the project root. For a local distribution, place them beside the executable in folders with the same names. Profile extensions under `~/.local/share/openjwl/` take precedence.
 
-Open **Settings → Extensions → Reload folders**. Enable individual plugins or select one theme. Turning the theme off restores the default light appearance. Start with the [Reading Goal plugin](plugins/reading-goal.json), its [Rhai script](plugins/reading-goal.rhai) or the [Forest theme](themes/forest.json). The [extension guide](docs/extensions.md) explains settings, hooks and examples.
+Open **Home → Settings → Extensions → Reload folders**. Enable individual plugins or select one theme. Turning the theme off restores the default light appearance. Start with the [Reading Goal plugin](plugins/reading-goal.json), its [Rhai script](plugins/reading-goal.rhai) or the [Forest theme](themes/forest.json). The [extension guide](docs/extensions.md) explains settings, hooks and examples.
 
 ### Command-line tools
 
